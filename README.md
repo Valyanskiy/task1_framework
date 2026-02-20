@@ -1,27 +1,178 @@
-# task1_framework
+# Мини веб-служба и конвейер обработки запросов
 
-💧 A project built with the Vapor web framework.
+Веб-служба на Swift/Vapor для управления задачами с конвейерной обработкой запросов.
 
-## Getting Started
+## Предметная область
 
-To build the project using the Swift Package Manager, run the following command in the terminal from the root of the project:
+Система управления задачами. Каждая задача содержит:
+- `id` — уникальный идентификатор (UUID)
+- `title` — название задачи (обязательно)
+- `message` — описание задачи (опционально)
+- `date` — срок выполнения (опционально)
+
+## API
+
+| Метод | Эндпоинт | Описание |
+|-------|----------|----------|
+| GET | `/api/items` | Получить список всех задач |
+| GET | `/api/items/{id}` | Получить задачу по ID |
+| POST | `/api/items` | Создать новую задачу |
+
+### Примеры запросов
+
 ```bash
-swift build
+# Получить список задач
+curl http://localhost:8080/api/items
+
+# Получить задачу по ID
+curl http://localhost:8080/api/items/<UUID>
+
+# Создать новую задачу
+curl -X POST http://localhost:8080/api/items \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Новая задача", "message": "Описание", "date": "2026-03-01T12:00:00Z"}'
+
+# Создать задачу с ошибкой валидации (короткий title)
+curl -X POST http://localhost:8080/api/items \
+  -H "Content-Type: application/json" \
+  -d '{"title": "AB"}'
+
+# Запрос к несуществующей задаче
+curl http://localhost:8080/api/items/00000000-0000-0000-0000-000000000000
 ```
 
-To run the project and start the server, use the following command:
+## Валидация данных
+
+При создании задачи проверяются:
+1. **Title** — длина должна быть больше 2 символов
+2. **Date** — если указана, должна быть в будущем
+
+## Единый формат ошибок
+
+Все ошибки возвращаются в едином формате:
+
+```json
+{
+  "code": "VALIDATION_FAILED",
+  "message": "title length must be more than 2",
+  "requestId": "B84A3E2F-..."
+}
+```
+
+Где:
+- `code` — код ошибки (NOT_FOUND, VALIDATION_FAILED, INTERNAL_ERROR)
+- `message` — читаемое описание ошибки
+- `requestId` — идентификатор запроса для поиска в журнале
+
+## Конвейер обработки запроса
+
+Три middleware обрабатывают каждый запрос в следующем порядке:
+
+```
+Request → TimingMiddleware → LoggingMiddleware → ErrorHandlingMiddleware → Route Handler → Response
+```
+
+### 1. TimingMiddleware
+Измеряет время выполнения запроса и логирует его:
+```
+⏱️ completed in 1.2 ms
+```
+
+### 2. LoggingMiddleware
+- Генерирует уникальный `requestId`
+- Сохраняет его в `request.storage` и заголовок `X-Request-Id`
+- Логирует входящий запрос и статус ответа:
+```
+→ GET /api/items
+← 200 OK
+```
+
+### 3. ErrorHandlingMiddleware
+Перехватывает все исключения и преобразует в единый JSON-формат:
+- `Abort` → ErrorResponse с соответствующим кодом
+- `ValidationsError` → ErrorResponse с кодом VALIDATION_FAILED
+- `AppError` → ErrorResponse с кастомным кодом и сообщением
+- Неизвестные ошибки → ErrorResponse с кодом INTERNAL_ERROR
+
+## Архитектура
+
+**Разделение ответственности**: Каждый middleware делает одну вещь:
+- TimingMiddleware — только измерение времени
+- LoggingMiddleware — только логирование и requestId
+- ErrorHandlingMiddleware — только обработка ошибок
+
+**Независимость**: Middleware не зависят друг от друга напрямую. Порядок важен, но каждый компонент автономен.
+
+**Расширяемость**: Конвейер легко расширить новыми обработчиками без изменения существующего кода.
+
+**Что в ядре каркаса, а что в приложении**:
+
+| Ядро (framework) | Приложение (app) |
+|------------------|------------------|
+| Middleware-интерфейсы | Конкретные middleware |
+| Routing | Роуты и контроллеры |
+| Storage/Request API | Модели данных |
+| Error handling infrastructure | Типы ошибок предметной области |
+
+## Swagger UI
+
+Доступен по адресу: http://localhost:8080/swagger
+
+## Запуск
+
 ```bash
+# Сборка
+swift build
+
+# Запуск сервера
 swift run
 ```
 
-To execute tests, use the following command:
-```bash
-swift test
-```
+Сервер запускается на http://localhost:8080
 
-### See more
+## Требования
 
-- [Vapor Website](https://vapor.codes)
-- [Vapor Documentation](https://docs.vapor.codes)
-- [Vapor GitHub](https://github.com/vapor)
-- [Vapor Community](https://github.com/vapor-community)
+- Swift 6.0+
+
+## Зависимости
+
+- [Vapor](https://vapor.codes) 4.115.0 — веб-фреймворк
+- [VaporToOpenAPI](https://github.com/dankinsoid/VaporToOpenAPI) — генерация Swagger
+
+## Ответы на контрольные вопросы
+
+### 1. Независимые и зависимые переменные
+
+**Независимые переменные**:
+- Входные данные запроса (title, message, date)
+- Тип HTTP-метода и путь запроса
+
+**Зависимые переменные**:
+- Время выполнения запроса
+- Статус ответа (200, 400, 404, 500)
+- Содержимое ответа (успех или ошибка)
+
+### 2. Угрозы валидности
+
+- **Конкурентный доступ**: Хранилище не потокобезопасно, возможны race conditions при параллельных запросах. Уменьшено использованием async/await.
+- **Воспроизводимость**: При каждом запуске хранилище пустое. Решается фиксированными тестовыми данными.
+- **Измерение времени**: Включает overhead middleware. Уменьшено измерением в отдельном middleware.
+
+### 3. Ядро каркаса vs Приложение
+
+См. раздел "Архитектура" выше.
+
+### 4. Обнаруженные антипаттерны
+
+- **God Object**: Избегали, разделив логику на отдельные middleware
+- **Spaghetti Code**: Избегали, используя протокол для репозитория
+- **Hardcoded strings**: Вынесли сообщения об ошибках в enum AppError
+
+### 5. Масштабирование в 10 раз
+
+При увеличении нагрузки:
+- Потребуется замена in-memory хранилища на БД (PostgreSQL, Redis)
+- Добавить connection pooling
+- Добавить rate limiting middleware
+- Рассмотреть горизонтальное масштабирование с балансировщиком нагрузки
+- Добавить кэширование: GET /api/items — кэшировать список задач с TTL, GET /api/items/{id} — кэшировать отдельные задачи, инвалидировать при POST
