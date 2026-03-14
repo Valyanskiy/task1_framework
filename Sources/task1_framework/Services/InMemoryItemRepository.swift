@@ -7,22 +7,22 @@
 
 import Foundation
 
-struct InMemoryItemRepository: PRItemRepository {
-    var storage: [Item] = []
+actor InMemoryItemRepository: PRItemRepository {
+    private var storage: [Item] = []
     
     func getAll() async throws -> [Item] {
-        return storage
+        storage
     }
     
     func getById(_ id: UUID) async throws -> Item? {
-        return storage.first(where: { $0.id == id })
+        storage.first(where: { $0.id == id })
     }
     
-    mutating func create(newItem: Item) {
+    func create(newItem: Item) async {
         storage.append(newItem)
     }
     
-    mutating func create(title: String, message: String?, date: Date?) {
+    func create(title: String, message: String?, date: Date?) async {
         let newItem = Item(title: title, message: message, date: date)
         storage.append(newItem)
     }

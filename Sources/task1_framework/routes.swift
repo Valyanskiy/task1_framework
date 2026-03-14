@@ -68,12 +68,12 @@ func routes(_ app: Application) throws {
         body: .type(Item.self)
     )
     
-    app.post("api", "items") { req throws -> Item in
+    app.post("api", "items") { req async throws -> Item in
         try RequestItem.validate(content: req)
         
         let item = try req.content.decode(RequestItem.self)
         let newItem = Item(title: item.title, message: item.message, date: item.date)
-        req.application.repository.create(newItem: newItem)
+        await req.application.repository.create(newItem: newItem)
         return newItem
     }
     .openAPI(

@@ -14,7 +14,6 @@ struct TimingMiddleware: AsyncMiddleware {
         let response = try await next.respond(to: request)
         
         let elapsed = Date().timeIntervalSince(start)
-        let requestId = request.storage[RequestIDKey.self] ?? "unknown"
         
         request.logger.info("⏱️ completed in \(String(format: "%.1f", elapsed)) ms")
         

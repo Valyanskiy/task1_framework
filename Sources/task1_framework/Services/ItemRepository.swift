@@ -10,6 +10,6 @@ import Foundation
 protocol PRItemRepository {
     func getAll() async throws -> [Item]
     func getById(_ id: UUID) async throws -> Item?
-    mutating func create(newItem: Item)
-    mutating func create(title: String, message: String?, date: Date?)
+    func create(newItem: Item) async
+    func create(title: String, message: String?, date: Date?) async
 }
